@@ -94,8 +94,38 @@
   .wave{stroke:rgba(159,176,195,.22);stroke-width:1.6;fill:none;stroke-linecap:round}
   .contour{fill:none;stroke:rgba(203,184,138,.16)}
 
+  /* ---------- Design lens ---------- */
+  #lens{display:none}
+  #lens.on{display:block}
+  .lens-note{font:600 12px 'IBM Plex Mono',monospace;fill:#7FD8EC;letter-spacing:.06em;
+    paint-order:stroke;stroke:rgba(8,18,32,.9);stroke-width:3px}
+  .lens-line{stroke:#7FD8EC;stroke-width:2;stroke-dasharray:7 7;fill:none;opacity:.8}
+  .lens-shape{fill:none;stroke:#7FD8EC;stroke-width:2;opacity:.8}
+  #lensBtn[aria-pressed="true"]{border-color:#7FD8EC;color:#7FD8EC}
+
+  /* ---------- Harbor interior (vertical slice) ---------- */
+  #interior{position:fixed;inset:0;z-index:40;background:var(--sea-deep);display:none;flex-direction:column}
+  #interior.open{display:flex;animation:fadeIn .3s ease}
+  #interior header{display:flex;justify-content:space-between;align-items:center;
+    padding:14px 16px;border-bottom:1px solid var(--line)}
+  #interior header .t .type{font:11px 'IBM Plex Mono',monospace;color:var(--amber);letter-spacing:.26em}
+  #interior header .t h2{font-family:'Cinzel',serif;font-size:18px;margin-top:2px}
+  #interior svg{flex:1;width:100%;height:100%}
+  .spot{cursor:pointer}
+  .spot circle.ring{fill:none;stroke:var(--amber);stroke-width:2;opacity:.75;
+    transform-box:fill-box;transform-origin:center;animation:pulse 2.6s ease-out infinite}
+  .spot text{font:600 12px 'IBM Plex Sans',sans-serif;fill:var(--parchment);
+    paint-order:stroke;stroke:rgba(8,18,32,.9);stroke-width:3px}
+  #tip{position:fixed;z-index:45;left:50%;bottom:18px;transform:translate(-50%,140%);
+    width:min(360px,calc(100vw - 24px));background:var(--card);border:1px solid var(--line);
+    border-radius:14px;padding:14px 16px;backdrop-filter:blur(8px);
+    transition:transform .3s cubic-bezier(.2,.9,.25,1)}
+  #tip.open{transform:translate(-50%,0)}
+  #tip h3{font-family:'Cinzel',serif;font-size:16px;margin-bottom:4px}
+  #tip p{font-size:12.5px;line-height:1.5;color:#DCD4C0}
+
   @media (prefers-reduced-motion: reduce){
-    .poi circle.pulse,#route{animation:none}
+    .poi circle.pulse,#route,.spot circle.ring{animation:none}
     #card{transition:none}
   }
   @media (max-width:520px){
@@ -175,6 +205,28 @@
     <!-- voyage route -->
     <path id="route" d="M790 520 Q650 560 520 565 Q460 480 470 340 Q800 150 1225 300 Q1300 560 1140 770"/>
 
+    <!-- ====== DESIGN LENS (level-design annotations) ====== -->
+    <g id="lens" aria-hidden="true">
+      <!-- landmark -->
+      <path class="lens-shape" d="M520 262 L470 250 L500 210 Z" transform="translate(-30 30)"/>
+      <text class="lens-note" x="455" y="238">LANDMARK — Emberpeak visible from every southern approach</text>
+      <!-- sightline -->
+      <path class="lens-line" d="M480 320 L780 505"/>
+      <text class="lens-note" x="585" y="400" transform="rotate(31 585 400)">SIGHTLINE — summit ↔ harbor</text>
+      <!-- flow -->
+      <path class="lens-line" d="M810 560 Q700 610 560 610" />
+      <path class="lens-shape" d="M560 610 l14 -7 l-2 14 Z"/>
+      <text class="lens-note" x="590" y="640">FLOW — easy coastal loop first (onboarding)</text>
+      <path class="lens-line" d="M1250 360 Q1290 560 1180 740"/>
+      <path class="lens-shape" d="M1180 740 l13 -9 l0 15 Z"/>
+      <text class="lens-note" x="1245" y="560">FLOW — late-game route (open water gate)</text>
+      <!-- pacing -->
+      <circle class="lens-shape" cx="1225" cy="300" r="58"/>
+      <text class="lens-note" x="1160" y="222">PACING — rest node between hard biomes</text>
+      <circle class="lens-shape" cx="1140" cy="770" r="66"/>
+      <text class="lens-note" x="1010" y="880">PACING — endgame expanse, low landmark density</text>
+    </g>
+
     <!-- POI markers injected by JS -->
     <g id="pois"></g>
   </g>
@@ -188,6 +240,7 @@
 </div>
 <div class="hud" id="controls">
   <button class="btn primary" id="tourBtn">▶ Guided tour</button>
+  <button class="btn" id="lensBtn" aria-pressed="false">Design lens</button>
   <button class="btn" id="resetBtn">Reset view</button>
   <button class="btn icon" id="zoomIn" aria-label="Zoom in">+</button>
   <button class="btn icon" id="zoomOut" aria-label="Zoom out">−</button>
@@ -221,7 +274,84 @@
   <div class="rule"></div>
   <p class="lore" id="dLore"></p>
   <div class="inner" id="dInner"></div>
-  <button class="btn primary" id="backBtn">← Back to world map</button>
+  <div style="display:flex;gap:10px">
+    <button class="btn primary" id="exploreBtn" style="display:none">Explore the harbor →</button>
+    <button class="btn" id="backBtn">← Back to world map</button>
+  </div>
+</div>
+
+<!-- Harbor interior — vertical slice -->
+<div id="interior">
+  <header>
+    <div class="t">
+      <div class="type">DISTRICT MAP · VERTICAL SLICE</div>
+      <h2>Lantern Harbor</h2>
+    </div>
+    <button class="btn" id="interiorBack">← Back</button>
+  </header>
+  <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-label="Lantern Harbor district map">
+    <defs>
+      <linearGradient id="nightSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0A1728"/><stop offset="100%" stop-color="#122B44"/>
+      </linearGradient>
+      <linearGradient id="harborWater" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#153450"/><stop offset="100%" stop-color="#0B1D30"/>
+      </linearGradient>
+    </defs>
+    <rect width="1200" height="440" fill="url(#nightSky)"/>
+    <circle cx="1050" cy="110" r="34" fill="#E8E4D8" opacity=".92"/>
+    <circle cx="1038" cy="100" r="30" fill="url(#nightSky)"/>
+    <!-- hills behind town -->
+    <path d="M0 300 Q200 220 420 290 Q640 350 830 270 Q1030 200 1200 280 L1200 440 L0 440 Z" fill="#12253C"/>
+    <!-- the Thousand Steps -->
+    <g fill="#2C4258">
+      <rect x="940" y="180" width="150" height="14" transform="rotate(24 940 180)"/>
+      <rect x="965" y="215" width="150" height="14" transform="rotate(24 965 215)"/>
+      <rect x="990" y="250" width="150" height="14" transform="rotate(24 990 250)"/>
+      <rect x="1015" y="285" width="150" height="14" transform="rotate(24 1015 285)"/>
+    </g>
+    <!-- quay -->
+    <rect y="400" width="1200" height="70" fill="#57534A"/>
+    <rect y="400" width="1200" height="10" fill="#6B665C"/>
+    <!-- buildings -->
+    <g>
+      <g fill="#3E4A5C"><rect x="120" y="300" width="110" height="100" rx="3"/><path d="M112 300 L175 258 L238 300 Z" fill="#2E3848"/></g>
+      <g fill="#4A4234"><rect x="260" y="320" width="140" height="80" rx="3"/><path d="M252 320 L330 276 L408 320 Z" fill="#3A3428"/>
+        <rect x="285" y="350" width="22" height="28" fill="#F2A93B" opacity=".85"/><rect x="345" y="350" width="22" height="28" fill="#F2A93B" opacity=".7"/></g>
+      <g fill="#42506B"><rect x="560" y="270" width="170" height="130" rx="3"/><path d="M550 270 L645 210 L740 270 Z" fill="#33405A"/>
+        <rect x="625" y="330" width="40" height="70" fill="#1E2A3E"/><circle cx="645" cy="250" r="9" fill="#F2A93B"/></g>
+      <g fill="#4C4438"><rect x="800" y="330" width="100" height="70" rx="3"/><path d="M793 330 L850 296 L907 330 Z" fill="#3B352B"/></g>
+    </g>
+    <!-- lantern string -->
+    <path d="M140 290 Q400 250 660 260 Q930 270 1080 200" fill="none" stroke="#7A6A4A" stroke-width="2"/>
+    <g fill="#F2A93B">
+      <circle cx="220" cy="277" r="5"/><circle cx="340" cy="264" r="5"/><circle cx="470" cy="257" r="5"/>
+      <circle cx="600" cy="257" r="5"/><circle cx="730" cy="261" r="5"/><circle cx="860" cy="258" r="5"/>
+      <circle cx="980" cy="238" r="5"/>
+    </g>
+    <!-- water + piers -->
+    <rect y="470" width="1200" height="230" fill="url(#harborWater)"/>
+    <g class="wave"><path d="M180 560 q8 -6 16 0 q8 6 16 0"/><path d="M520 610 q8 -6 16 0 q8 6 16 0"/>
+      <path d="M900 590 q8 -6 16 0 q8 6 16 0"/><path d="M1060 540 q8 -6 16 0 q8 6 16 0"/></g>
+    <g fill="#5E5648">
+      <rect x="300" y="470" width="26" height="130"/><rect x="290" y="466" width="46" height="10" rx="3"/>
+      <rect x="760" y="470" width="26" height="170"/><rect x="750" y="466" width="46" height="10" rx="3"/>
+    </g>
+    <!-- moored boat -->
+    <g><path d="M420 560 Q460 585 520 560 L505 540 L435 540 Z" fill="#3B3226"/>
+      <rect x="466" y="500" width="5" height="45" fill="#3B3226"/>
+      <path d="M471 502 L508 532 L471 532 Z" fill="#D8CBAA" opacity=".9"/></g>
+    <!-- reflections -->
+    <g stroke="#F2A93B" stroke-width="3" opacity=".3" stroke-linecap="round">
+      <path d="M220 480 v26"/><path d="M600 480 v34"/><path d="M860 480 v22"/>
+    </g>
+    <!-- hotspots (injected by JS) -->
+    <g id="spots"></g>
+  </svg>
+</div>
+<div id="tip" role="dialog" aria-label="Point of interest">
+  <h3 id="tipName"></h3>
+  <p id="tipDesc"></p>
 </div>
 
 <script>
@@ -465,12 +595,61 @@ document.getElementById('enterBtn').onclick = () => {
   dName.textContent = currentPOI.name;
   dLore.textContent = currentPOI.lore;
   dInner.innerHTML = currentPOI.inner.map(i => `<span>${i}</span>`).join('');
+  document.getElementById('exploreBtn').style.display =
+    currentPOI.id === 'harbor' ? 'inline-block' : 'none';
   detail.classList.add('open');
 };
 document.getElementById('backBtn').onclick = () => detail.classList.remove('open');
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape'){ detail.classList.remove('open'); endTour(); closeCard(); }
+  if (e.key === 'Escape'){
+    tip.classList.remove('open'); interior.classList.remove('open');
+    detail.classList.remove('open'); endTour(); closeCard();
+  }
 });
+
+/* ================= DESIGN LENS ================= */
+const lensBtn = document.getElementById('lensBtn');
+const lensLayer = document.getElementById('lens');
+lensBtn.onclick = () => {
+  const on = lensLayer.classList.toggle('on');
+  lensBtn.setAttribute('aria-pressed', on);
+};
+
+/* ================= HARBOR INTERIOR (vertical slice) ================= */
+const SPOTS = [
+  {x:330, y:355, name:'Night Market', desc:'Stalls of maps, rumors and salvaged relics. Merchants pay double for stories from the outer isles. Landmark anchor for the west quay.'},
+  {x:645, y:300, name:'Harbormaster\u2019s Hall', desc:'The tallest roof on the waterfront — visible from every pier, so players can always reorient. Registers every departing voyage.'},
+  {x:1035, y:255, name:'The Thousand Steps', desc:'Switchback stair to the cliff shrine. A vertical pacing beat: slow climb, big payoff vista over the whole harbor.'},
+  {x:773, y:610, name:'Salvage Docks', desc:'Where wrecks come to be reborn. Quest hub for expedition prep — gated until the player has a ship.'}
+];
+const interior = document.getElementById('interior');
+const tip = document.getElementById('tip');
+const spotsG = document.getElementById('spots');
+SPOTS.forEach(sp => {
+  const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.setAttribute('class','spot');
+  g.setAttribute('transform',`translate(${sp.x} ${sp.y})`);
+  g.setAttribute('role','button');
+  g.setAttribute('aria-label', sp.name);
+  g.innerHTML = `
+    <circle class="ring" r="12"/>
+    <circle r="9" fill="rgba(8,18,32,.85)"/>
+    <circle r="5.5" fill="url(#lantern)"/>
+    <text x="0" y="-18" text-anchor="middle">${sp.name}</text>`;
+  g.addEventListener('click', e => {
+    e.stopPropagation();
+    tipName.textContent = sp.name;
+    tipDesc.textContent = sp.desc;
+    tip.classList.add('open');
+  });
+  spotsG.appendChild(g);
+});
+interior.addEventListener('click', () => tip.classList.remove('open'));
+document.getElementById('exploreBtn').onclick = () => interior.classList.add('open');
+document.getElementById('interiorBack').onclick = () => {
+  tip.classList.remove('open');
+  interior.classList.remove('open');
+};
 
 /* init */
 apply();

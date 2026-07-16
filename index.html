@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Isles of Kaira — Interactive World Map Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --sea:#0D1B2A; --sea-deep:#081220; --land:#CBB88A; --forest:#5F7350;
+    --amber:#F2A93B; --amber-soft:rgba(242,169,59,.35);
+    --ink:#0B1524; --parchment:#F3EAD3; --muted:#9FB0C3;
+    --card:rgba(13,26,42,.92); --line:rgba(243,234,211,.14);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:var(--sea-deep);color:var(--parchment);
+    font-family:'IBM Plex Sans',sans-serif}
+  #stage{position:fixed;inset:0;touch-action:none;cursor:grab}
+  #stage.dragging{cursor:grabbing}
+  svg{width:100%;height:100%;display:block}
+
+  /* ---------- HUD ---------- */
+  .hud{position:fixed;z-index:10;pointer-events:none}
+  .hud > *{pointer-events:auto}
+  #brand{top:14px;left:16px;max-width:70vw}
+  #brand h1{font-family:'Cinzel',serif;font-weight:700;font-size:clamp(15px,2.6vw,22px);
+    letter-spacing:.14em;color:var(--parchment);text-shadow:0 2px 12px rgba(0,0,0,.6)}
+  #brand p{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-top:3px}
+  #controls{top:14px;right:14px;display:flex;gap:8px}
+  .btn{background:var(--card);border:1px solid var(--line);color:var(--parchment);
+    border-radius:10px;padding:9px 13px;font:600 12px/1 'IBM Plex Sans',sans-serif;
+    letter-spacing:.06em;cursor:pointer;backdrop-filter:blur(6px);transition:border-color .2s,transform .12s}
+  .btn:hover{border-color:var(--amber)}
+  .btn:active{transform:scale(.96)}
+  .btn:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+  .btn.primary{background:var(--amber);color:var(--ink);border-color:var(--amber)}
+  .btn.icon{width:36px;padding:9px 0;text-align:center;font-size:15px}
+  #coords{bottom:12px;left:16px;font:11px 'IBM Plex Mono',monospace;color:var(--muted);
+    letter-spacing:.08em;background:rgba(8,18,32,.55);padding:5px 9px;border-radius:7px}
+  #hint{bottom:12px;right:14px;font-size:11px;color:var(--muted);background:rgba(8,18,32,.55);
+    padding:5px 9px;border-radius:7px;letter-spacing:.04em}
+
+  /* ---------- Preview card ---------- */
+  #card{position:fixed;z-index:20;left:50%;bottom:18px;transform:translate(-50%,130%);
+    width:min(420px,calc(100vw - 24px));background:var(--card);border:1px solid var(--line);
+    border-radius:16px;padding:18px 18px 16px;backdrop-filter:blur(10px);
+    box-shadow:0 18px 50px rgba(0,0,0,.55);transition:transform .38s cubic-bezier(.2,.9,.25,1)}
+  #card.open{transform:translate(-50%,0)}
+  #card .type{font:11px 'IBM Plex Mono',monospace;color:var(--amber);letter-spacing:.24em;text-transform:uppercase}
+  #card h2{font-family:'Cinzel',serif;font-size:21px;margin:6px 0 2px}
+  #card .tagline{font-size:12.5px;color:var(--muted);font-style:italic}
+  #card .desc{font-size:13.5px;line-height:1.55;margin:10px 0 12px;color:#DCD4C0}
+  #card .stats{display:flex;gap:14px;margin-bottom:14px}
+  #card .stat b{display:block;font-size:13px;color:var(--parchment)}
+  #card .stat span{font-size:10.5px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+  #card .row{display:flex;gap:8px}
+  #card .row .btn{flex:1;text-align:center;padding:11px 0}
+  #cardClose{position:absolute;top:10px;right:12px;background:none;border:none;color:var(--muted);
+    font-size:18px;cursor:pointer;padding:4px}
+  #cardClose:hover{color:var(--parchment)}
+  #tourMeta{display:none;justify-content:space-between;align-items:center;margin-bottom:10px;
+    font:11px 'IBM Plex Mono',monospace;color:var(--amber);letter-spacing:.18em}
+  #card.touring #tourMeta{display:flex}
+
+  /* ---------- Location detail overlay ---------- */
+  #detail{position:fixed;inset:0;z-index:30;background:linear-gradient(180deg,rgba(8,18,32,.97),rgba(11,21,36,.99));
+    display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+  #detail.open{display:flex;animation:fadeIn .3s ease}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  #detail .type{font:12px 'IBM Plex Mono',monospace;color:var(--amber);letter-spacing:.3em;text-transform:uppercase}
+  #detail h2{font-family:'Cinzel',serif;font-size:clamp(26px,6vw,40px);margin:10px 0 6px}
+  #detail .lore{max-width:520px;font-size:14.5px;line-height:1.65;color:#CFC7B2;margin:8px 0 22px}
+  #detail .inner{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:26px}
+  #detail .inner span{border:1px solid var(--line);border-radius:999px;padding:7px 14px;
+    font-size:12px;color:var(--muted)}
+  .rule{width:64px;height:1px;background:var(--amber);opacity:.7;margin:0 auto 14px}
+
+  /* ---------- SVG map bits ---------- */
+  .poi{cursor:pointer}
+  .poi circle.pulse{fill:none;stroke:var(--amber);stroke-width:2;opacity:.8;
+    transform-box:fill-box;transform-origin:center;animation:pulse 2.4s ease-out infinite}
+  .poi:nth-of-type(2) circle.pulse{animation-delay:.5s}
+  .poi:nth-of-type(3) circle.pulse{animation-delay:1s}
+  .poi:nth-of-type(4) circle.pulse{animation-delay:1.5s}
+  .poi:nth-of-type(5) circle.pulse{animation-delay:2s}
+  @keyframes pulse{0%{transform:scale(.5);opacity:.9}80%{transform:scale(2.1);opacity:0}100%{opacity:0}}
+  .poi text{font:600 13px 'IBM Plex Sans',sans-serif;fill:var(--parchment);
+    paint-order:stroke;stroke:rgba(8,18,32,.85);stroke-width:3px;letter-spacing:.04em}
+  .poi.active .dot{fill:#fff}
+  #route{fill:none;stroke:var(--amber);stroke-width:2.5;stroke-dasharray:3 9;
+    stroke-linecap:round;opacity:.55;animation:sail 30s linear infinite}
+  @keyframes sail{to{stroke-dashoffset:-600}}
+  .wave{stroke:rgba(159,176,195,.22);stroke-width:1.6;fill:none;stroke-linecap:round}
+  .contour{fill:none;stroke:rgba(203,184,138,.16)}
+
+  @media (prefers-reduced-motion: reduce){
+    .poi circle.pulse,#route{animation:none}
+    #card{transition:none}
+  }
+  @media (max-width:520px){
+    #hint{display:none}
+    #controls .btn:not(.icon):not(.primary){display:none}
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+<svg id="map" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-label="World map of the Isles of Kaira">
+  <defs>
+    <radialGradient id="seaGlow" cx="45%" cy="42%" r="80%">
+      <stop offset="0%" stop-color="#122438"/><stop offset="100%" stop-color="#081220"/>
+    </radialGradient>
+    <radialGradient id="lantern" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F2A93B"/><stop offset="100%" stop-color="#C97F1E"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#seaGlow)"/>
+
+  <g id="camera">
+    <!-- scattered wave marks -->
+    <g id="waves"></g>
+
+    <!-- ============ MAIN ISLAND (Kaira) ============ -->
+    <g>
+      <path class="contour" stroke-width="26" d="M300 430 Q260 330 360 280 Q470 220 600 250 Q720 270 790 350 Q860 430 830 540 Q800 650 680 700 Q560 750 440 700 Q330 650 310 550 Q295 490 300 430 Z"/>
+      <path class="contour" stroke-width="12" d="M300 430 Q260 330 360 280 Q470 220 600 250 Q720 270 790 350 Q860 430 830 540 Q800 650 680 700 Q560 750 440 700 Q330 650 310 550 Q295 490 300 430 Z"/>
+      <path fill="var(--land)" d="M300 430 Q260 330 360 280 Q470 220 600 250 Q720 270 790 350 Q860 430 830 540 Q800 650 680 700 Q560 750 440 700 Q330 650 310 550 Q295 490 300 430 Z"/>
+      <!-- highlands tint -->
+      <path fill="#B9A878" opacity=".8" d="M360 300 Q470 240 590 265 Q690 285 740 350 Q700 380 620 370 Q500 355 420 375 Q370 345 360 300 Z"/>
+      <!-- mountains -->
+      <g stroke="#6E6F73" stroke-width="3" fill="#8B8E93">
+        <path d="M420 340 L455 275 L490 340 Z"/><path d="M480 350 L520 270 L560 350 Z"/>
+        <path d="M545 345 L580 285 L615 345 Z"/><path d="M390 355 L418 305 L446 355 Z"/>
+      </g>
+      <g fill="#E8E4D8"><path d="M447 290 L455 275 L463 290 L455 297 Z"/><path d="M512 286 L520 270 L528 286 L520 293 Z"/></g>
+      <!-- forest -->
+      <g fill="var(--forest)">
+        <circle cx="500" cy="560" r="26"/><circle cx="540" cy="540" r="30"/><circle cx="580" cy="565" r="24"/>
+        <circle cx="520" cy="590" r="22"/><circle cx="465" cy="585" r="20"/><circle cx="560" cy="600" r="18"/>
+      </g>
+      <g fill="#6F8560">
+        <circle cx="515" cy="552" r="12"/><circle cx="558" cy="575" r="10"/><circle cx="483" cy="572" r="9"/>
+      </g>
+      <!-- river to harbor -->
+      <path d="M560 420 Q600 470 660 500 Q730 530 785 522" fill="none" stroke="#3E6E8E" stroke-width="6" stroke-linecap="round" opacity=".85"/>
+      <!-- harbor structures -->
+      <g fill="#8A6B3F">
+        <rect x="770" y="505" width="26" height="9" rx="2"/><rect x="792" y="516" width="20" height="8" rx="2"/>
+      </g>
+    </g>
+
+    <!-- ============ NE ARCHIPELAGO ============ -->
+    <g>
+      <path class="contour" stroke-width="18" d="M1120 250 Q1130 190 1200 185 Q1290 180 1320 250 Q1345 320 1275 355 Q1200 385 1150 335 Q1112 300 1120 250 Z"/>
+      <path fill="var(--land)" d="M1120 250 Q1130 190 1200 185 Q1290 180 1320 250 Q1345 320 1275 355 Q1200 385 1150 335 Q1112 300 1120 250 Z"/>
+      <ellipse cx="1225" cy="280" rx="38" ry="26" fill="#3E6E8E" opacity=".9"/>
+      <ellipse cx="1225" cy="276" rx="30" ry="19" fill="#7FB3CF" opacity=".85"/>
+      <path fill="var(--land)" d="M1370 380 Q1400 350 1440 370 Q1475 390 1455 425 Q1430 455 1390 440 Q1358 425 1370 380 Z"/>
+      <path fill="var(--land)" d="M1060 130 Q1085 108 1115 122 Q1140 138 1125 165 Q1105 188 1075 175 Q1050 160 1060 130 Z"/>
+    </g>
+
+    <!-- ============ SOUTHERN DUNES ============ -->
+    <g>
+      <path class="contour" stroke-width="20" d="M960 760 Q970 690 1060 675 Q1170 655 1260 700 Q1340 740 1310 810 Q1275 880 1150 885 Q1030 890 980 830 Q955 800 960 760 Z"/>
+      <path fill="#D9C08C" d="M960 760 Q970 690 1060 675 Q1170 655 1260 700 Q1340 740 1310 810 Q1275 880 1150 885 Q1030 890 980 830 Q955 800 960 760 Z"/>
+      <g stroke="#C2A468" stroke-width="4" fill="none" stroke-linecap="round">
+        <path d="M1020 760 Q1060 740 1100 760"/><path d="M1090 810 Q1130 790 1170 810"/>
+        <path d="M1160 740 Q1200 720 1240 740"/><path d="M1040 840 Q1080 820 1120 840"/>
+      </g>
+    </g>
+
+    <!-- voyage route -->
+    <path id="route" d="M790 520 Q650 560 520 565 Q460 480 470 340 Q800 150 1225 300 Q1300 560 1140 770"/>
+
+    <!-- POI markers injected by JS -->
+    <g id="pois"></g>
+  </g>
+</svg>
+</div>
+
+<!-- HUD -->
+<div class="hud" id="brand">
+  <h1>ISLES OF KAIRA</h1>
+  <p>Interactive world map · prototype for travokarma</p>
+</div>
+<div class="hud" id="controls">
+  <button class="btn primary" id="tourBtn">▶ Guided tour</button>
+  <button class="btn" id="resetBtn">Reset view</button>
+  <button class="btn icon" id="zoomIn" aria-label="Zoom in">+</button>
+  <button class="btn icon" id="zoomOut" aria-label="Zoom out">−</button>
+</div>
+<div class="hud" id="coords">112.40° E · 41.70° N</div>
+<div class="hud" id="hint">drag to pan · scroll / pinch to zoom · tap a lantern</div>
+
+<!-- Preview card -->
+<div id="card" role="dialog" aria-label="Location preview">
+  <button id="cardClose" aria-label="Close preview">✕</button>
+  <div id="tourMeta"><span id="tourStep">STOP 1 / 5</span><span>GUIDED TOUR</span></div>
+  <div class="type" id="cType">PORT</div>
+  <h2 id="cName">Lantern Harbor</h2>
+  <div class="tagline" id="cTag">Where every voyage begins</div>
+  <p class="desc" id="cDesc"></p>
+  <div class="stats">
+    <div class="stat"><b id="cS1"></b><span id="cL1"></span></div>
+    <div class="stat"><b id="cS2"></b><span id="cL2"></span></div>
+    <div class="stat"><b id="cS3"></b><span id="cL3"></span></div>
+  </div>
+  <div class="row">
+    <button class="btn primary" id="enterBtn">Enter location</button>
+    <button class="btn" id="nextBtn">Next stop →</button>
+  </div>
+</div>
+
+<!-- Detail overlay -->
+<div id="detail">
+  <div class="type" id="dType"></div>
+  <h2 id="dName"></h2>
+  <div class="rule"></div>
+  <p class="lore" id="dLore"></p>
+  <div class="inner" id="dInner"></div>
+  <button class="btn primary" id="backBtn">← Back to world map</button>
+</div>
+
+<script>
+/* ================= DATA ================= */
+const POIS = [
+  {id:'harbor', x:790, y:520, type:'Port', name:'Lantern Harbor', tag:'Where every voyage begins',
+   desc:'A crescent bay strung with a thousand oil lanterns. Traders, pilgrims and storm-chasers all set out from these docks — and the harbormaster remembers every ship that never came back.',
+   stats:[['Coastal','Region'],['Easy','Difficulty'],['12','Points of interest']],
+   lore:'Lantern Harbor is the beating heart of Kaira. Every dusk, the dockhands light the thousand lanterns one by one, a ritual said to guide lost sailors home. The market quarter trades in maps, rumors and salvaged relics from the outer isles.',
+   inner:['The Thousand Steps','Harbormaster\u2019s Hall','Night Market','Salvage Docks']},
+  {id:'forest', x:520, y:565, type:'Wilds', name:'Skyroot Forest', tag:'The canopy that walks',
+   desc:'Ancient trees whose roots grow upward into the mist. Paths rearrange themselves overnight, and travellers navigate by birdsong instead of stars.',
+   stats:[['Inland','Region'],['Medium','Difficulty'],['9','Points of interest']],
+   lore:'The Skyroot is older than any map of it. Rangers mark safe routes with knotted ribbon, but the forest unties them. At its center stands the Elderroot — a tree so vast that a village shelters inside its hollow trunk.',
+   inner:['Elderroot Hollow','Ribbon Trails','The Songbird Crossing','Fallen Star Glade']},
+  {id:'pass', x:470, y:330, type:'Summit', name:'Emberpeak Pass', tag:'The road above the clouds',
+   desc:'A knife-edge trail between two sleeping volcanoes. The stones stay warm all winter, and the view at dawn stretches across every isle of Kaira.',
+   stats:[['Highlands','Region'],['Hard','Difficulty'],['7','Points of interest']],
+   lore:'Emberpeak is the only land route to the northern face of Kaira. Pilgrims cross it barefoot to prove their nerve; couriers cross it because it is three days faster than the sea. Both leave offerings at the twin cairns.',
+   inner:['Twin Cairns','The Warm Stair','Dawnwatch Ledge','Cinder Springs']},
+  {id:'monastery', x:1225, y:300, type:'Sanctuary', name:'Mirror Lake Monastery', tag:'Stillness kept for a thousand years',
+   desc:'An island monastery on a lake so calm it doubles the sky. The monks keep the Archive of Voyages — a record of every journey ever taken across Kaira.',
+   stats:[['Archipelago','Region'],['Easy','Difficulty'],['8','Points of interest']],
+   lore:'Nothing disturbs Mirror Lake — by law and by something older than law. The monastery archive holds ten centuries of travellers\u2019 journals, and the monks will trade a night\u2019s shelter for one true story.',
+   inner:['Archive of Voyages','The Still Bridge','Bell Garden','Reflection Court']},
+  {id:'dunes', x:1140, y:770, type:'Expanse', name:'Whispering Dunes', tag:'The desert that answers back',
+   desc:'Golden dunes that hum in the wind — sailors swear the sand repeats words spoken to it a day before. Somewhere beneath lies a buried city no expedition has fully mapped.',
+   stats:[['Southern Isles','Region'],['Hard','Difficulty'],['11','Points of interest']],
+   lore:'The Dunes reshape themselves with every storm, swallowing camps and revealing ruins in equal measure. Guides navigate by listening: each dune hums a different note, and the old songs are secretly route-maps.',
+   inner:['The Buried Gate','Humming Ridge','Expedition Camp IV','Glassfields']}
+];
+
+/* ================= CAMERA ================= */
+const svg = document.getElementById('map');
+const camera = document.getElementById('camera');
+const stage = document.getElementById('stage');
+const MIN_S = 0.85, MAX_S = 6;
+let s = 1, tx = 0, ty = 0;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function clampView(){
+  s = Math.min(MAX_S, Math.max(MIN_S, s));
+  // keep viewport center inside world bounds
+  let cx = (800 - tx) / s, cy = (500 - ty) / s;
+  cx = Math.min(1600, Math.max(0, cx));
+  cy = Math.min(1000, Math.max(0, cy));
+  tx = 800 - cx * s; ty = 500 - cy * s;
+}
+function apply(){
+  clampView();
+  camera.setAttribute('transform', `translate(${tx} ${ty}) scale(${s})`);
+  updateMarkerScale();
+}
+function svgPoint(cx, cy){
+  const p = new DOMPoint(cx, cy);
+  return p.matrixTransform(svg.getScreenCTM().inverse());
+}
+function zoomAt(factor, clientX, clientY){
+  const p = svgPoint(clientX, clientY);
+  const ns = Math.min(MAX_S, Math.max(MIN_S, s * factor));
+  tx = p.x - (p.x - tx) * (ns / s);
+  ty = p.y - (p.y - ty) * (ns / s);
+  s = ns; apply();
+}
+
+/* ---- animated camera (tour / reset) ---- */
+let animId = null;
+function animateTo(ts, ttx, tty, dur, done){
+  cancelAnimationFrame(animId);
+  if (reduced) { s = ts; tx = ttx; ty = tty; apply(); done && done(); return; }
+  const s0 = s, x0 = tx, y0 = ty, t0 = performance.now();
+  const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2;
+  (function frame(now){
+    const k = Math.min(1, (now - t0) / dur), e = ease(k);
+    s = s0 + (ts - s0) * e; tx = x0 + (ttx - x0) * e; ty = y0 + (tty - y0) * e;
+    apply();
+    if (k < 1) animId = requestAnimationFrame(frame); else done && done();
+  })(t0);
+}
+function focusPOI(p, scale, dur, done){
+  const ts = scale, ttx = 800 - p.x * ts, tty = 470 - p.y * ts; // slight upward bias for card
+  animateTo(ts, ttx, tty, dur, done);
+}
+
+/* ================= INPUT ================= */
+const pointers = new Map();
+let pinchDist = 0, moved = 0;
+
+stage.addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  moved = 0;
+  if (pointers.size === 2){
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  stage.classList.add('dragging');
+  cancelAnimationFrame(animId);
+});
+window.addEventListener('pointermove', e => {
+  updateCoords(e.clientX, e.clientY);
+  if (!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  moved += Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y);
+
+  if (pointers.size === 1){
+    const p1 = svgPoint(prev.x, prev.y), p2 = svgPoint(e.clientX, e.clientY);
+    tx += p2.x - p1.x; ty += p2.y - p1.y; apply();
+  } else if (pointers.size === 2){
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const mid = {x:(a.x+b.x)/2, y:(a.y+b.y)/2};
+    if (pinchDist > 0) zoomAt(d / pinchDist, mid.x, mid.y);
+    pinchDist = d;
+  }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  pinchDist = 0;
+  if (!pointers.size) stage.classList.remove('dragging');
+}
+window.addEventListener('pointerup', endPointer);
+window.addEventListener('pointercancel', endPointer);
+
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomAt(e.deltaY < 0 ? 1.15 : 1/1.15, e.clientX, e.clientY);
+}, {passive: false});
+
+document.getElementById('zoomIn').onclick  = () => zoomAt(1.35, innerWidth/2, innerHeight/2);
+document.getElementById('zoomOut').onclick = () => zoomAt(1/1.35, innerWidth/2, innerHeight/2);
+document.getElementById('resetBtn').onclick = () => { endTour(); animateTo(1, 0, 0, 900); closeCard(); };
+
+/* fake coordinates readout */
+const coordsEl = document.getElementById('coords');
+function updateCoords(cx, cy){
+  const p = svgPoint(cx, cy);
+  const wx = (p.x - tx) / s, wy = (p.y - ty) / s;
+  const lon = (100 + wx / 1600 * 20).toFixed(2);
+  const lat = (48 - wy / 1000 * 14).toFixed(2);
+  coordsEl.textContent = `${lon}° E · ${lat}° N`;
+}
+
+/* ================= MARKERS ================= */
+const poisG = document.getElementById('pois');
+const markers = {};
+POIS.forEach(p => {
+  const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.setAttribute('class','poi');
+  g.setAttribute('role','button');
+  g.setAttribute('aria-label', p.name);
+  g.innerHTML = `
+    <circle class="pulse" r="14"/>
+    <circle r="11" fill="rgba(8,18,32,.85)"/>
+    <circle class="dot" r="6.5" fill="url(#lantern)"/>
+    <text x="0" y="-20" text-anchor="middle">${p.name}</text>`;
+  g.addEventListener('click', () => { if (moved < 8){ endTour(); openPOI(p, true); } });
+  poisG.appendChild(g);
+  markers[p.id] = g;
+});
+function updateMarkerScale(){
+  const k = Math.max(.45, Math.min(1.4, 1 / s));
+  POIS.forEach(p => markers[p.id].setAttribute('transform',
+    `translate(${p.x} ${p.y}) scale(${k})`));
+}
+
+/* wave marks */
+const wavesG = document.getElementById('waves');
+const rand = (a,b) => a + Math.random() * (b - a);
+for (let i = 0; i < 26; i++){
+  const x = rand(60, 1540), y = rand(60, 940);
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('class','wave');
+  path.setAttribute('d', `M${x} ${y} q6 -5 12 0 q6 5 12 0`);
+  wavesG.appendChild(path);
+}
+
+/* ================= PREVIEW CARD ================= */
+const card = document.getElementById('card');
+let currentPOI = null;
+function openPOI(p, fly){
+  currentPOI = p;
+  Object.values(markers).forEach(m => m.classList.remove('active'));
+  markers[p.id].classList.add('active');
+  cType.textContent = p.type.toUpperCase();
+  cName.textContent = p.name;
+  cTag.textContent = p.tag;
+  cDesc.textContent = p.desc;
+  [['cS1','cL1',0],['cS2','cL2',1],['cS3','cL3',2]].forEach(([v,l,i]) => {
+    document.getElementById(v).textContent = p.stats[i][0];
+    document.getElementById(l).textContent = p.stats[i][1];
+  });
+  card.classList.add('open');
+  card.classList.toggle('touring', tourIdx >= 0);
+  nextBtn.textContent = tourIdx >= 0
+    ? (tourIdx === POIS.length - 1 ? 'End tour' : 'Next stop →') : 'Close';
+  if (tourIdx >= 0) tourStep.textContent = `STOP ${tourIdx + 1} / ${POIS.length}`;
+  if (fly) focusPOI(p, 2.3, 1100);
+}
+function closeCard(){
+  card.classList.remove('open','touring');
+  Object.values(markers).forEach(m => m.classList.remove('active'));
+  currentPOI = null;
+}
+document.getElementById('cardClose').onclick = () => { endTour(); closeCard(); };
+
+/* ================= GUIDED TOUR ================= */
+let tourIdx = -1;
+const tourBtn = document.getElementById('tourBtn');
+function startTour(){
+  tourIdx = 0;
+  tourBtn.textContent = '■ End tour';
+  goTourStop();
+}
+function goTourStop(){
+  const p = POIS[tourIdx];
+  closeCardQuick();
+  focusPOI(p, 2.3, 1300, () => openPOI(p, false));
+}
+function closeCardQuick(){ card.classList.remove('open'); }
+function endTour(){
+  tourIdx = -1;
+  tourBtn.textContent = '▶ Guided tour';
+  card.classList.remove('touring');
+}
+tourBtn.onclick = () => {
+  if (tourIdx >= 0){ endTour(); closeCard(); animateTo(1, 0, 0, 900); }
+  else startTour();
+};
+document.getElementById('nextBtn').onclick = () => {
+  if (tourIdx < 0){ closeCard(); return; }
+  if (tourIdx === POIS.length - 1){ endTour(); closeCard(); animateTo(1, 0, 0, 1100); return; }
+  tourIdx++; goTourStop();
+};
+
+/* ================= DETAIL OVERLAY ================= */
+const detail = document.getElementById('detail');
+document.getElementById('enterBtn').onclick = () => {
+  if (!currentPOI) return;
+  dType.textContent = currentPOI.type.toUpperCase() + ' · ISLES OF KAIRA';
+  dName.textContent = currentPOI.name;
+  dLore.textContent = currentPOI.lore;
+  dInner.innerHTML = currentPOI.inner.map(i => `<span>${i}</span>`).join('');
+  detail.classList.add('open');
+};
+document.getElementById('backBtn').onclick = () => detail.classList.remove('open');
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){ detail.classList.remove('open'); endTour(); closeCard(); }
+});
+
+/* init */
+apply();
+</script>
+</body>
+</html>
